@@ -25,7 +25,7 @@ export async function mountBullets({client,taskId,taskName,container,isCurrent})
  let current,cards,keywords,job,loading=false,reportPath='';
  container.innerHTML='<h2>五点文案</h2><div class="panel-head"><div><h3>生成文案</h3><small>下载后自行挑选与修改</small></div><div class="actions"><button id="bullets-generate">按最新卡片重新生成</button><button id="bullets-download" disabled>下载(CSV)</button></div></div><p id="bullets-status" role="status"></p><div id="bullets-report"></div>';
  const $=s=>container.querySelector(s),message=x=>{$('#bullets-status').textContent=x};
- async function row(table){const {data,error}=await client.from(table).select('*').eq('task_id',taskId).maybeSingle();if(error)throw error;return data;}
+ async function row(table,fields){const {data,error}=await client.from(table).select(fields).eq('task_id',taskId).maybeSingle();if(error)throw error;return data;}
  async function report(){
   if(!current||reportPath===current.report_file_path)return;
   const {data,error}=await client.rpc('listing_request_report',{p_task:taskId});if(error)throw error;
@@ -43,12 +43,26 @@ export async function mountBullets({client,taskId,taskName,container,isCurrent})
  async function load(){
   if(loading||!isCurrent())return;loading=true;
   try{
-   const values=await Promise.all([row('listing_bullets'),row('listing_cards'),row('listing_keywords'),client.from('listing_bullet_jobs').select('status,error_code,result').eq('task_id',taskId).order('created_at',{ascending:false}).limit(1)]);
-   if(!isCurrent())return;[current,cards,keywords]=values;if(values[3].error)throw values[3].error;job=values[3].data?.[0];
+   const [version,nextCards,nextKeywords,nextJob]=await Promise.all([
+    row('listing_bullets','revision,updated_at'),
+    row('listing_cards','revision,confirmed_revision'),
+    row('listing_keywords','revision'),
+    client.from('listing_bullet_jobs').select('status,error_code,budget_preflight:result->budget_preflight').eq('task_id',taskId).order('created_at',{ascending:false}).limit(1)
+   ]);
+   if(nextJob.error)throw nextJob.error;
+   if(!isCurrent())return;
+   let nextCurrent=current;
+   if(!version)nextCurrent=null;
+   else if(!current||current.revision!==version.revision||current.updated_at!==version.updated_at){
+    nextCurrent=await row('listing_bullets','revision,updated_at,input_snapshot,result,report_file_path');
+   }
+   if(!isCurrent())return;
+   current=nextCurrent;cards=nextCards;keywords=nextKeywords;job=nextJob.data?.[0];
+   if(!current){reportPath='';$('#bullets-report').replaceChildren();}
    const running=['queued','running'].includes(job?.status),ready=cards&&cards.revision===cards.confirmed_revision&&keywords;
    $('#bullets-generate').disabled=running||!ready;$('#bullets-generate').textContent=current?'按最新卡片重新生成':'生成五点文案';$('#bullets-download').disabled=!current;
    const stale=current&&(current.input_snapshot.cards.cards_revision!==cards?.revision||current.input_snapshot.keywords_revision!==keywords?.revision);
-   const reason=generationError(job?.error_code,job?.result?.budget_preflight);
+   const reason=generationError(job?.error_code,job?.budget_preflight);
    message(running?(current?'正在生成与审核，原文案继续保留。':'正在生成与审核…'):job?.status==='failed'?'本次生成已停止。'+(current?'原文案已保留。':'尚无通过审核的文案。')+reason:stale?'卡片或关键词已更新，当前文案尚未同步；点击重新生成后更新。':current?'已生成 · 审核稿，待核验内容请确认后使用。':ready?'卡片和关键词已准备好。':'请先完成并确认卖点卡片与关键词处理。');
    await report();
   }catch(e){if(isCurrent())message(e.message)}finally{loading=false}

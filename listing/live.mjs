@@ -1,6 +1,6 @@
 import {mountResearch} from './live-research.mjs?v=20261007-6';
 import {mountCards} from './live-cards.mjs?v=20261008-3';
-import {mountBullets} from './live-bullets.mjs?v=20261008-9';
+import {mountBullets} from './live-bullets.mjs?v=20261210-poll1';
 import {createTaskAdapter,asins,validateFile,LIMITS} from './task-adapter.mjs?v=20261008-9';
 import {renderForm} from './live-form.mjs';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
