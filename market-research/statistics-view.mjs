@@ -36,7 +36,6 @@ export function frozenReport(data,images){
   add(5,plot(c.brands.map(x=>x.label),c.brands.map(x=>x.sales_share),{line:c.brands.map(x=>x.revenue.value),left:'销量占比（%）',right:'销售额（'+c.currency+'）',percent:true}));
   add(6,plot(c.links.map(x=>x.label),c.links.map(x=>x.sales_share),{left:'销量占比（%）',percent:true}));
   add(7,['all','type','age'].map(k=>c.price[k].map(g=>`<div class="print-table-group ${g.items.length>6?'price-wide':''}"><h3>${esc(g.label)}</h3>${priceTable(g)}</div>`).join('')).join(''));
-  add(8,adsCoverage(ext)+adsPanel(ext,{view:'type',rows:c.rows}));
   add(9,['all','new','type'].map(k=>c.rating[k].map(g=>`<div class="print-table-group"><h3>${esc(g.label)}</h3>${ratingTable(g)}</div>`).join('')).join(''));
   add(10,plot(c.launch.map(x=>x.label),c.launch.map(x=>x.count),{left:'产品数量（组）'}));
   add(11,plot(c.sellers.map(x=>x.label),c.sellers.map(x=>x.count),{line:c.sellers.map(x=>x.sales_share),left:'产品数量（组）',right:'销量占比（%）'}));
@@ -141,7 +140,6 @@ export async function mountStatistics(root,task,client,alive){
   section(6,plot(c.links.map(x=>x.label),c.links.map(x=>x.sales_share),{left:'销量占比（%）',percent:true}));
   const tabs=(kind,choices,current)=>`<div class="stat-tabs">${choices.map(([value,label])=>`<button data-${kind}="${value}" aria-pressed="${current===value}">${label}</button>`).join('')}</div>`;
   section(7,tabs('price',[['all','整体市场'],['type','产品类型'],['age','新品 / 老品']],price)+c.price[price].map(g=>`<div class="print-table-group ${g.items.length>6?'price-wide':''}"><h3>${esc(g.label)}</h3>${priceTable(g)}</div>`).join(''));
-  section(8,flowNotice(flow,'ads',!!ext?.parents?.length)+adsCoverage(ext)+adsPanel(ext,{view:adsView,rows:c.rows}));
   section(9,tabs('rating',[['all','整体评分'],['new','新品评分'],['type','产品类型评分']],rating)+c.rating[rating].map(g=>`<div class="print-table-group"><h3>${esc(g.label)}</h3>${ratingTable(g)}</div>`).join(''));
   section(10,plot(c.launch.map(x=>x.label),c.launch.map(x=>x.count),{left:'产品数量（组）'}));
   section(11,plot(c.sellers.map(x=>x.label),c.sellers.map(x=>x.count),{line:c.sellers.map(x=>x.sales_share),left:'产品数量（组）',right:'销量占比（%）'}));
@@ -159,7 +157,7 @@ export async function mountStatistics(root,task,client,alive){
   root.querySelectorAll('[data-series]').forEach(b=>b.onclick=()=>{const active=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(active));b.closest('.stat-plot').querySelectorAll('.stat-'+b.dataset.series).forEach(x=>x.style.visibility=active?'visible':'hidden');});
   root.querySelectorAll('svg [tabindex]').forEach(el=>{const show=()=>{el.closest('.stat-plot').querySelector('output').textContent=el.querySelector('title').textContent;};el.onpointerenter=show;el.onfocus=show;el.onclick=show;});
   const nav=root.parentElement.querySelector('.compact-grid');
-  if(nav&&nav.dataset.reportNavigation!=='type-trends-v1'){nav.dataset.reportNavigation='type-trends-v1';nav.innerHTML=[...labels.map((label,i)=>({id:String(i+1),label,number:String(i+1).padStart(2,'0')})).slice(0,4),{id:'4a',number:'04A',label:'各类型销量与销售额趋势'},{id:'4b',number:'04B',label:'各类型市场份额'},...labels.map((label,i)=>({id:String(i+1),label,number:String(i+1).padStart(2,'0')})).slice(4)].map(x=>`<button type="button" data-section-id="${x.id}">${x.number} ${esc(x.label)}</button>`).join('');}
+  if(nav&&nav.dataset.reportNavigation!=='type-trends-v1'){nav.dataset.reportNavigation='type-trends-v1';const base=labels.map((label,i)=>({id:String(i+1),label,number:String(i+1).padStart(2,'0')}));nav.innerHTML=[...base.slice(0,4),{id:'4a',number:'04A',label:'各类型销量与销售额趋势'},{id:'4b',number:'04B',label:'各类型市场份额'},...base.slice(4).filter(x=>x.id!=='8')].map(x=>`<button type="button" data-section-id="${x.id}">${x.number} ${esc(x.label)}</button>`).join('');}
   nav?.querySelectorAll('button').forEach(b=>{b.disabled=false;b.onclick=()=>{root.querySelectorAll('.stat-section').forEach(x=>x.classList.remove('stat-target'));const el=q('#stat-section-'+b.dataset.sectionId);if(!el)return;el.classList.add('stat-target');el.focus({preventScroll:true});el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});};});
 
   root.querySelectorAll('[data-external-metric]').forEach(b=>b.onclick=()=>{searchMetric=b.dataset.externalMetric;render([3]);});
