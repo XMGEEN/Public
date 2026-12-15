@@ -58,9 +58,10 @@ export function ageTraffic(country,confirmedRows=[]){
  }
  return [...groups.values()].sort((a,b)=>['new','old','unknown'].indexOf(a.age)-['new','old','unknown'].indexOf(b.age)).map(g=>{
   const seen=new Set();let valid=!!g.window;
-  for(const p of g.parents){if(!p.complete||!known(p.organic)||!known(p.advertising))valid=false;for(const id of p.children||[]){if(seen.has(id))valid=false;seen.add(id);}}
+  for(const p of g.parents){if((p.usable===false&&p.complete!==true)||!known(p.organic)||!known(p.advertising))valid=false;for(const id of p.children||[]){if(seen.has(id))valid=false;seen.add(id);}}
   const organic=valid?g.parents.reduce((v,p)=>v+p.organic,0):null,advertising=valid?g.parents.reduce((v,p)=>v+p.advertising,0):null,total=valid?organic+advertising:0;
-  return {...g,organic,advertising,organic_share:valid&&total>0?organic/total:null,ad_share:valid&&total>0?advertising/total:null,state:!valid?'incomplete':total===0?'zero_total':'complete'};
+  const partial=valid&&g.parents.some(p=>p.state==='partial');
+  return {...g,organic,advertising,organic_share:valid&&total>0?organic/total:null,ad_share:valid&&total>0?advertising/total:null,state:!valid?'incomplete':total===0?'zero_total':partial?'partial':'complete'};
  });
 }
 
@@ -73,13 +74,13 @@ export function adsPanel(country,{view='type',rows:confirmedRows=[]}={}){
  const legend=`<div class="external-legend"><span><i class="natural"></i>自然流量</span><span><i class="advertising"></i>广告流量</span><small class="muted">${esc(periods.join(' · '))}</small></div>`;
  if(view==='age')return toolbar+legend+`<div class="external-ad-groups">${ageTraffic(country,confirmedRows).map(g=>{
   const label={new:'新品',old:'老品',unknown:'新老品未知'}[g.age];
-  return `<article class="external-parent" data-ad-age="${g.age}"><div class="external-parent-heading"><strong>${label}（${g.parents.length}个父体）</strong></div>${g.state==='complete'?`<div class="external-ad-bar" role="img" aria-label="${label} 自然${pct(g.organic_share)}，广告${pct(g.ad_share)}"><span class="natural" style="width:${g.organic_share*100}%"></span><span class="advertising" style="width:${g.ad_share*100}%"></span></div><div class="external-ad-values"><span>${pct(g.organic_share)}</span><span>${pct(g.ad_share)}</span></div>`:`<p class="muted">${g.state==='zero_total'?'暂无有效占比':'数据未完整'}</p>`}<details><summary>查看父体</summary><div class="table-wrap"><table><thead><tr><th>父ASIN</th><th>自然得分</th><th>广告得分</th></tr></thead><tbody>${g.parents.map(p=>`<tr><td>${esc(p.parent)}</td><td>${fmt(p.organic)}</td><td>${fmt(p.advertising)}</td></tr>`).join('')}</tbody><tfoot><tr><td>合计</td><td>${fmt(g.organic)}</td><td>${fmt(g.advertising)}</td></tr></tfoot></table></div></details></article>`;
+   return `<article class="external-parent" data-ad-age="${g.age}"><div class="external-parent-heading"><strong>${label}（${g.parents.length}个父体）</strong></div>${['complete','partial'].includes(g.state)?`<div class="external-ad-bar" role="img" aria-label="${label} 自然${pct(g.organic_share)}，广告${pct(g.ad_share)}"><span class="natural" style="width:${g.organic_share*100}%"></span><span class="advertising" style="width:${g.ad_share*100}%"></span></div><div class="external-ad-values"><span>${pct(g.organic_share)}</span><span>${pct(g.ad_share)}</span></div>${g.state==='partial'?'<p class="muted">部分子体无广告数据，按已返回子体统计</p>':''}`:`<p class="muted">${g.state==='zero_total'?'暂无有效占比':'暂无可用流量数据'}</p>`}<details><summary>查看父体</summary><div class="table-wrap"><table><thead><tr><th>父ASIN</th><th>自然得分</th><th>广告得分</th></tr></thead><tbody>${g.parents.map(p=>`<tr><td>${esc(p.parent)}</td><td>${fmt(p.organic)}</td><td>${fmt(p.advertising)}</td></tr>`).join('')}</tbody><tfoot><tr><td>合计</td><td>${fmt(g.organic)}</td><td>${fmt(g.advertising)}</td></tr></tfoot></table></div></details></article>`;
  }).join('')}</div>`;
  return toolbar+legend+`<div class="external-ad-groups">${groups.map(g=>{
   const rows=parents.filter(p=>p.type_id===g.type_id);
   return `<div class="external-ad-group"><h3>${esc(g.type_name)}</h3>${rows.map(p=>{
-   const complete=p.complete&&known(p.ad_share)&&known(p.organic_share);
-   return `<article class="external-parent" data-external-parent="${esc(p.parent)}"><div class="external-parent-heading"><strong>${esc(p.parent)}</strong></div>${complete?`<div class="external-ad-bar" role="img" aria-label="${esc(p.parent)} 自然${pct(p.organic_share)}，广告${pct(p.ad_share)}"><span class="natural" style="width:${p.organic_share*100}%"></span><span class="advertising" style="width:${p.ad_share*100}%"></span></div><div class="external-ad-values"><span>${pct(p.organic_share)}</span><span>${pct(p.ad_share)}</span></div>`:`<p class="muted">${p.state==='zero_total'?'暂无有效占比':'子体数据未完整'}</p>`}</article>`;
+   const complete=p.usable!==false&&known(p.ad_share)&&known(p.organic_share);
+   return `<article class="external-parent" data-external-parent="${esc(p.parent)}"><div class="external-parent-heading"><strong>${esc(p.parent)}</strong></div>${complete?`<div class="external-ad-bar" role="img" aria-label="${esc(p.parent)} 自然${pct(p.organic_share)}，广告${pct(p.ad_share)}"><span class="natural" style="width:${p.organic_share*100}%"></span><span class="advertising" style="width:${p.ad_share*100}%"></span></div><div class="external-ad-values"><span>${pct(p.organic_share)}</span><span>${pct(p.ad_share)}</span></div>${p.state==='partial'?`<p class="muted">部分子体无数据，覆盖率 ${pct(p.coverage)}</p>`:''}`:`<p class="muted">${p.state==='zero_total'?'暂无有效占比':'暂无可用流量数据'}</p>`}</article>`;
     }).join('')}${rows.length<Math.min(g.target,g.available)?`<p class="muted">${country.exclusions?.some(x=>x.type_id===g.type_id)?'有效广告样本不足':'替换样本待补查'}</p>`:''}</div>`;
  }).join('')}</div>`;
 }
