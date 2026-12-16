@@ -8,12 +8,27 @@ function decoratePriority(element){
  };
  update();const observer=new MutationObserver(update);observer.observe(element,{childList:true,characterData:true,subtree:true});return ()=>observer.disconnect();
 }
+export function developmentErrorText(error){
+ const code=String(error?.message||error?.code||'');
+ if(code==='DEVELOPMENT_NO_VALID_PLANS')return '模型回复未通过方案校验，原回复已保留；请查看具体问题';
+ if(code==='PLAN_NEED_REFERENCE_UNCONFIRMED')return '缺少可核实的需求关联，原建议保留待确认';
+ if(code==='PLAN_METADATA_MISSING')return '缺少方案分类、优先级理由或需求关联等必需字段';
+ if(code==='PLAN_UNSUPPORTED_NUMERIC_TARGET')return '含未经核实的目标数值，原建议保留待确认';
+ if(code==='PLAN_DIFFERENCE_MUST_BE_PENDING')return '差异或可行性尚未验证，需要明确标为待验证';
+ if(/PLAN_/.test(code))return '方案字段或证据关联未通过校验，原回复已保留';
+ if(/PGRST202|PGRST205/.test(code))return '开发建议服务尚未接入';
+ if(/STALE/.test(code))return '输入已更新，请按当前已保存资料重新生成；此前结果保留';
+ if(/BUDGET/.test(code))return '本任务共享预算已达上限';
+ if(/COST_UNCERTAIN|USAGE_UNCERTAIN/.test(code))return '调用用量或费用未知，已暂停';
+ if(/^(?:COMPETITOR_)?DEVELOPMENT_|^MODEL_/.test(code))return '开发方案处理已暂停，原回复已保留，请核对方案处理记录';
+ return code.startsWith('COMPETITOR_')?code:'请求未完成，请检查网络后重试';
+}
 export function mountDevelopment(root,{selling,task,client,valid,eventRoot,onState=()=>{}}){
  let disposed=false,timer,editDisposers=[],generation=0,requesting=false;
  const alive=()=>!disposed&&valid();
  const clean=()=>{editDisposers.forEach(f=>f());editDisposers=[]};
  const rpc=async(name,args)=>{const {data,error}=await client.rpc('competitor_'+name,args);if(error)throw error;return data};
- const errorText=error=>{const code=String(error?.message||error?.code||'');if(/PGRST202|PGRST205/.test(code))return '开发建议服务尚未接入';if(/STALE/.test(code))return '输入已更新，请按当前已保存资料重新生成；此前结果保留';if(/BUDGET/.test(code))return '本任务共享预算已达上限';if(/COST_UNCERTAIN|USAGE_UNCERTAIN/.test(code))return '调用用量或费用未知，已暂停';return code.startsWith('COMPETITOR_')?code:'请求未完成，请检查网络后重试'};
+ const errorText=developmentErrorText;
  async function load(){clearTimeout(timer);const stamp=++generation;onState({loaded:false});
   try{
    const [state,budget]=await Promise.all([rpc('development_status',{p_result:selling.id}),rpc('model_budget_status',{p_task:task.id})]);if(!alive()||stamp!==generation)return;
@@ -24,8 +39,9 @@ export function mountDevelopment(root,{selling,task,client,valid,eventRoot,onSta
     if(!stale)for(const element of root.querySelectorAll('[data-development-field]')){const field=element.dataset.developmentField,edit=edits.get(field);editDisposers.push(bindInlineText(element,{context:{owner:record.owner_id,task:task.id,country:record.country,type:record.type_id,source:record.source_id,result:record.id,field},value:element.textContent,revision:edit?.revision??0,
      save:async({context,text,expectedRevision})=>rpc('save_development_text',{p_result:context.result,p_field:context.field,p_text:text,p_expected:expectedRevision})}));}
     for(const element of root.querySelectorAll('.competitor-priority-value'))editDisposers.push(decoratePriority(element));
-    if(record.result.issues?.length)root.insertAdjacentHTML('beforeend','<p class="error">'+record.result.issues.length+'项建议未通过校验，原响应已保留：'+record.result.issues.map(i=>esc(i.code)).join('；')+'</p>');
    }
+   const issues=(record?.result?.issues||op?.result?.issues||[]);
+   if(issues.length)root.insertAdjacentHTML('beforeend','<p class="error">'+issues.length+'项建议待确认，原回复已保留：'+issues.map(i=>'第'+(Number(i.index)+1)+'项，'+esc(errorText({message:i.code}))).join('；')+'</p>');
    const button=root.querySelector('[data-development-generate]');if(button)button.onclick=async()=>{if(requesting)return;requesting=true;button.disabled=true;try{await rpc('request_development',{p_result:selling.id});if(alive())await load()}catch(error){if(alive())button.insertAdjacentHTML('afterend','<span class="error">'+esc(errorText(error))+'</span>')}finally{requesting=false;if(button.isConnected)button.disabled=false}};
    onState({loaded:true,record,edits:state.edits||[],stale,operation:op});
    if(op&&['queued','running'].includes(op.status))timer=setTimeout(load,2500);

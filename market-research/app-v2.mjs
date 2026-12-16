@@ -1,5 +1,5 @@
 import {flushInterpretations,interpretationPending} from './interpretation-view.mjs?v=20261015-report-edit1';
-import {mountCompetitor} from './competitor-view.mjs?v=20261015-selling-presence1';
+import {mountCompetitor} from './competitor-view.mjs?v=20261216-development-fields';
 let competitorDispose=()=>{};
 import {mountReport} from './report-view.mjs';
 import {mountExports} from './export-view.mjs?v=20261015-report-edit1';
